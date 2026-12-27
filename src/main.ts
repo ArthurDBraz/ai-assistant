@@ -14,6 +14,7 @@ import type { OutputPublisher } from "./publishers/output-publisher.js";
 import { GoogleLlmClient } from "./llm/google-llm-client.js";
 import { GetForecastTool } from "./tools/weather/get-forecast-tool.js";
 import { HomeAssistantService } from "./tools/homeassistant/home-assistant-service.js";
+import { GetIndoorConditionsTool } from "./tools/homeassistant/get-indoor-conditions-tool.js";
 
 const options = parseCliOptions();
 const userInput = resolvePrompt(options);
@@ -30,6 +31,12 @@ const homeAssistantService = new HomeAssistantService(config.homeassistant.baseU
 
 const tools: Tool[] = [
   new GetTemperatureTool(homeAssistantService),
+  new GetIndoorConditionsTool(
+    homeAssistantService,
+    config.homeassistant.temperatureEntityId,
+    config.homeassistant.humidityEntityId,
+    config.homeassistant.pressureEntityId,
+  ),
   new GetCurrentDateTimeTool(config.datetime.defaultTimeZone),
   new GetForecastTool(weatherService),
 ];

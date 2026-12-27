@@ -7,7 +7,10 @@
     "token": "<YOUR_HOME_ASSISTANT_TOKEN>",
     "baseUrl": "http://192.168.0.166:8123",
     "tokenEnv": "HOME_ASSISTANT_TOKEN",
-    "entityId": "sensor.ai_assistant"
+    "entityId": "sensor.ai_assistant",
+    "temperatureEntityId": "sensor.bme280_temperature",
+    "humidityEntityId": "sensor.bme280_humidity",
+    "pressureEntityId": "sensor.bme280_pressure"
   },
   "gemini": {
     "model": "gemini-3.5-flash-lite"

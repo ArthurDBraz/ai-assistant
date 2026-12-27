@@ -42,7 +42,9 @@ Use `--verbose` to print prompt-loading details. Run tests with `npm test`.
 ## Current Tools
 
 - `get_temperature`: retrieves the current temperature for a city.
+- `get_indoor_conditions`: retrieves current or historical temperature, humidity, and air pressure from the configured BME280 sensors.
 - `get_current_datetime`: retrieves the current local date and time for the configured time zone.
+- `get_forecast`: retrieves the daily forecast for the configured location.
 
 ## Current Integrations
 
@@ -51,6 +53,7 @@ Use `--verbose` to print prompt-loading details. Run tests with `npm test`.
 - **Console**: publishes responses to the terminal.
 
 Home Assistant requires `HOME_ASSISTANT_TOKEN` in `.env` when enabled in `config.json`.
+The configured `temperatureEntityId`, `humidityEntityId`, and `pressureEntityId` values select the fixed sensors. Historical queries depend on Home Assistant Recorder and history data being retained for the requested interval.
 
 ## Current Supported Model Providers
 

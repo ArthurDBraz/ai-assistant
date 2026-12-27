@@ -12,7 +12,14 @@ export type PublisherConfig =
 export interface Config {
     ollama: { host: string; model: string };
     gemini: { model: string };
-    homeassistant: { baseUrl: string; token?: string | undefined; entityId?: string | undefined };
+    homeassistant: {
+        baseUrl: string;
+        token?: string | undefined;
+        entityId?: string | undefined;
+        temperatureEntityId: string;
+        humidityEntityId: string;
+        pressureEntityId: string;
+    };
     weather: {
         defaultLatitude: number;
         defaultLongitude: number;
@@ -28,6 +35,9 @@ interface FileConfig {
         token?: string | undefined;
         tokenEnv?: string | undefined;
         entityId?: string | undefined;
+        temperatureEntityId: string;
+        humidityEntityId: string;
+        pressureEntityId: string;
     };
     gemini: { model: string };
     weather: {
@@ -57,6 +67,9 @@ export function loadConfig(): Config {
             baseUrl: fileConfig.homeassistant.baseUrl,
             token: homeAssistantToken,
             entityId: fileConfig.homeassistant.entityId,
+            temperatureEntityId: fileConfig.homeassistant.temperatureEntityId,
+            humidityEntityId: fileConfig.homeassistant.humidityEntityId,
+            pressureEntityId: fileConfig.homeassistant.pressureEntityId,
         },
     };
 }
@@ -87,6 +100,9 @@ function isFileConfig(value: unknown): value is FileConfig {
         (value.homeassistant.token === undefined || isString(value.homeassistant.token)) &&
         (value.homeassistant.tokenEnv === undefined || isString(value.homeassistant.tokenEnv)) &&
         (value.homeassistant.entityId === undefined || isString(value.homeassistant.entityId)) &&
+        isString(value.homeassistant.temperatureEntityId) &&
+        isString(value.homeassistant.humidityEntityId) &&
+        isString(value.homeassistant.pressureEntityId) &&
         isRecord(value.gemini) &&
         isString(value.gemini.model) &&
         isRecord(value.weather) &&
