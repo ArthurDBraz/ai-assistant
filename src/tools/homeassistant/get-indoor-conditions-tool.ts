@@ -9,16 +9,21 @@ interface IndoorConditionsArgs {
 
 interface HomeAssistantState {
     entity_id?: string;
-    state?: string;
+    state?: unknown;
     last_changed?: string;
     last_updated?: string;
     attributes?: Record<string, unknown>;
 }
 
+interface HourlyAverage {
+    hour: string;
+    average: number | null;
+}
+
 export class GetIndoorConditionsTool implements Tool {
     readonly schema: ToolSchema = {
         name: "get_indoor_conditions",
-        description: "Get the current or historical indoor temperature, humidity, and air pressure from configured BME280 sensors.",
+        description: "Get compact current sensor readings or hourly average historical readings for indoor temperature, humidity, and air pressure. Historical hours without numeric readings return null.",
         parameters: {
             type: "object",
             properties: {
@@ -77,7 +82,13 @@ export class GetIndoorConditionsTool implements Tool {
                 readings: entities.map((entity) => ({
                     type: entity.type,
                     entityId: entity.entityId,
-                    samples: this.samplesForEntity(history, entity.entityId),
+                    unit: this.unitForEntity(history, entity.entityId),
+                    hourlyAverages: this.hourlyAverages(
+                        history,
+                        entity.entityId,
+                        start,
+                        end,
+                    ),
                 })),
             };
         } catch (_error) {
@@ -99,10 +110,9 @@ export class GetIndoorConditionsTool implements Tool {
                 readings: states.map(({ type, entityId, state }) => ({
                     type,
                     entityId,
-                    state: state.state,
-                    last_changed: state.last_changed,
-                    last_updated: state.last_updated,
-                    attributes: state.attributes,
+                    value: this.numericValue(state.state),
+                    unit: this.unitOf(state),
+                    observedAt: state.last_updated ?? state.last_changed,
                 })),
             };
         } catch (_error) {
@@ -118,7 +128,7 @@ export class GetIndoorConditionsTool implements Tool {
         ];
     }
 
-    private samplesForEntity(history: unknown, entityId: string): unknown[] {
+    private samplesForEntity(history: unknown, entityId: string): HomeAssistantState[] {
         if (!Array.isArray(history)) {
             return [];
         }
@@ -133,10 +143,80 @@ export class GetIndoorConditionsTool implements Tool {
                 (sample as HomeAssistantState).entity_id === entityId
             );
             if (match) {
-                return group;
+                return group.filter(
+                    (sample): sample is HomeAssistantState =>
+                        typeof sample === "object" &&
+                        sample !== null &&
+                        "entity_id" in sample &&
+                        (sample as HomeAssistantState).entity_id === entityId,
+                );
             }
         }
         return [];
+    }
+
+    private hourlyAverages(
+        history: unknown,
+        entityId: string,
+        start: number,
+        end: number,
+    ): HourlyAverage[] {
+        const hourMilliseconds = 60 * 60 * 1000;
+        const firstHour = Math.floor(start / hourMilliseconds) * hourMilliseconds;
+        const samplesByHour = new Map<number, number[]>();
+
+        for (const sample of this.samplesForEntity(history, entityId)) {
+            const timestamp = sample.last_changed ?? sample.last_updated;
+            const time = timestamp ? Date.parse(timestamp) : Number.NaN;
+            const value = this.numericValue(sample.state);
+            if (
+                Number.isNaN(time) ||
+                time < start ||
+                time >= end ||
+                value === null
+            ) {
+                continue;
+            }
+            const hour = Math.floor(time / hourMilliseconds) * hourMilliseconds;
+            const values = samplesByHour.get(hour) ?? [];
+            values.push(value);
+            samplesByHour.set(hour, values);
+        }
+
+        const hourlyAverages: HourlyAverage[] = [];
+        for (let hour = firstHour; hour < end; hour += hourMilliseconds) {
+            const values = samplesByHour.get(hour);
+            hourlyAverages.push({
+                hour: new Date(hour).toISOString(),
+                average: values
+                    ? values.reduce((sum, value) => sum + value, 0) / values.length
+                    : null,
+            });
+        }
+        return hourlyAverages;
+    }
+
+    private unitForEntity(history: unknown, entityId: string): string | undefined {
+        const sample = this.samplesForEntity(history, entityId).find(
+            (candidate) => this.unitOf(candidate) !== undefined,
+        );
+        return sample ? this.unitOf(sample) : undefined;
+    }
+
+    private unitOf(state: HomeAssistantState): string | undefined {
+        const unit = state.attributes?.unit_of_measurement;
+        return typeof unit === "string" ? unit : undefined;
+    }
+
+    private numericValue(state: unknown): number | null {
+        if (typeof state === "number") {
+            return Number.isFinite(state) ? state : null;
+        }
+        if (typeof state !== "string" || state.trim() === "") {
+            return null;
+        }
+        const value = Number(state);
+        return Number.isFinite(value) ? value : null;
     }
 
     private isTimezoneQualifiedIso(value: string): boolean {

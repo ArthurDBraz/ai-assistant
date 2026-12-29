@@ -42,7 +42,7 @@ Use `--verbose` to print prompt-loading details. Run tests with `npm test`.
 ## Current Tools
 
 - `get_temperature`: retrieves the current temperature for a city.
-- `get_indoor_conditions`: retrieves current or historical temperature, humidity, and air pressure from the configured BME280 sensors.
+- `get_indoor_conditions`: retrieves compact current readings or hourly average historical temperature, humidity, and air pressure from the configured BME280 sensors. Historical hours with no numeric readings are `null`; hour labels are UTC.
 - `get_current_datetime`: retrieves the current local date and time for the configured time zone.
 - `get_forecast`: retrieves the daily forecast for the configured location.
 

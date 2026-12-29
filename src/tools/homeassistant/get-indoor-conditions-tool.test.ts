@@ -52,46 +52,63 @@ test("returns current readings from the configured sensors", async () => {
             {
                 type: "temperature",
                 entityId: entities.temperature,
-                state: "21.5",
-                last_changed: "2026-10-01T12:00:00Z",
-                last_updated: "2026-10-01T12:00:00Z",
-                attributes: { unit_of_measurement: "°C" },
+                value: 21.5,
+                unit: "°C",
+                observedAt: "2026-10-01T12:00:00Z",
             },
             {
                 type: "humidity",
                 entityId: entities.humidity,
-                state: "48",
-                last_changed: undefined,
-                last_updated: undefined,
-                attributes: { unit_of_measurement: "%" },
+                value: 48,
+                unit: "%",
+                observedAt: undefined,
             },
             {
                 type: "pressure",
                 entityId: entities.pressure,
-                state: "1012",
-                last_changed: undefined,
-                last_updated: undefined,
-                attributes: { unit_of_measurement: "hPa" },
+                value: 1012,
+                unit: "hPa",
+                observedAt: undefined,
             },
         ],
     });
 });
 
-test("returns raw history samples for a valid range", async () => {
+test("aggregates historical readings into hourly averages and null empty hours", async () => {
     const service = new HomeAssistantService(
         "http://localhost:8123",
         "test-token",
         async () => new Response(JSON.stringify([
             [{
                 entity_id: entities.temperature,
-                state: "21.5",
-                last_changed: "2026-10-01T12:00:00Z",
+                state: "20",
+                last_changed: "2026-10-01T00:05:00Z",
+                attributes: { unit_of_measurement: "°C", ignored: "large attribute" },
+            }, {
+                entity_id: entities.temperature,
+                state: "22",
+                last_changed: "2026-10-01T00:50:00Z",
+                attributes: { unit_of_measurement: "°C" },
+            }, {
+                entity_id: entities.temperature,
+                state: "unavailable",
+                last_changed: "2026-10-01T01:15:00Z",
+                attributes: { unit_of_measurement: "°C" },
+            }, {
+                entity_id: entities.temperature,
+                state: "28",
+                last_changed: "2026-10-01T03:00:00Z",
                 attributes: { unit_of_measurement: "°C" },
             }],
             [{
                 entity_id: entities.humidity,
-                state: "48",
-                last_changed: "2026-10-01T12:00:00Z",
+                state: "50",
+                last_changed: "2026-10-01T01:10:00Z",
+                attributes: { unit_of_measurement: "%" },
+            }, {
+                entity_id: entities.humidity,
+                state: "70",
+                last_changed: "2026-10-01T02:45:00Z",
                 attributes: { unit_of_measurement: "%" },
             }],
         ])),
@@ -104,14 +121,42 @@ test("returns raw history samples for a valid range", async () => {
     );
 
     const result = await tool.execute({
-        startTime: "2026-10-01T00:00:00-03:00",
-        endTime: "2026-10-01T01:00:00-03:00",
+        startTime: "2026-10-01T00:00:00Z",
+        endTime: "2026-10-01T03:00:00Z",
     });
 
-    assert.equal((result as any).readings[0].entityId, entities.temperature);
-    assert.equal((result as any).readings[0].samples[0].state, "21.5");
-    assert.equal((result as any).readings[1].samples[0].state, "48");
-    assert.deepEqual((result as any).readings[2].samples, []);
+    assert.deepEqual((result as any).readings, [
+        {
+            type: "temperature",
+            entityId: entities.temperature,
+            unit: "°C",
+            hourlyAverages: [
+                { hour: "2026-10-01T00:00:00.000Z", average: 21 },
+                { hour: "2026-10-01T01:00:00.000Z", average: null },
+                { hour: "2026-10-01T02:00:00.000Z", average: null },
+            ],
+        },
+        {
+            type: "humidity",
+            entityId: entities.humidity,
+            unit: "%",
+            hourlyAverages: [
+                { hour: "2026-10-01T00:00:00.000Z", average: null },
+                { hour: "2026-10-01T01:00:00.000Z", average: 50 },
+                { hour: "2026-10-01T02:00:00.000Z", average: 70 },
+            ],
+        },
+        {
+            type: "pressure",
+            entityId: entities.pressure,
+            unit: undefined,
+            hourlyAverages: [
+                { hour: "2026-10-01T00:00:00.000Z", average: null },
+                { hour: "2026-10-01T01:00:00.000Z", average: null },
+                { hour: "2026-10-01T02:00:00.000Z", average: null },
+            ],
+        },
+    ]);
 });
 
 test("rejects partial, invalid, and reversed ranges", async () => {
